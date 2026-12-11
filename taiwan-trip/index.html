@@ -509,6 +509,22 @@ const CAP={db:null,assets:null,downloads:null,tts:null};
 const capReady={};
 function useCap(n){if(!capReady[n])capReady[n]=(window.claude&&claude.use?Promise.resolve(claude.use(n)).catch(()=>null):Promise.resolve(null)).then(v=>(CAP[n]=v,v));return capReady[n]}
 
+/* ================= Firebase (웹 주소에서 가족 공유) ================= */
+const FB_CFG={apiKey:"AIzaSyCQgxwRnwVyoOyadQz-SUfonJcXlOZ8nJs",authDomain:"dark-yeti-517404-e5.firebaseapp.com",projectId:"dark-yeti-517404-e5",storageBucket:"dark-yeti-517404-e5.firebasestorage.app",messagingSenderId:"32668734007",appId:"1:32668734007:web:d02fea29f9a7dc7ea8e5b2"};
+const FB_PATH="trips/taiwan2026";
+let FBS=null,fbP=null;
+const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)});
+function useFirebase(){
+ if(fbP)return fbP;
+ fbP=(async()=>{
+  if(window.claude&&claude.use)return null; // Claude 안에서는 Claude 저장소 사용
+  try{await loadScript("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js");
+   await loadScript("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js");
+   firebase.initializeApp(FB_CFG);FBS=firebase.firestore();return FBS}catch(e){return null}})();
+ return fbP;
+}
+const fcol=c=>FBS.collection(FB_PATH+"/"+c);
+
 /* ================= 다녀온 곳 ================= */
 let VIS=new Set();try{VIS=new Set(JSON.parse(store.get("visited")||"[]"))}catch(e){}
 const vid=(d,i)=>d+"-"+i;
@@ -516,11 +532,11 @@ const isV=(d,i)=>VIS.has(vid(d,i));
 const prog=d=>{const n=DAYS[d].stops.length;let c=0;for(let i=0;i<n;i++)if(isV(d,i))c++;return c+"/"+n+" 다녀옴"};
 const ckBtn=(d,i,n)=>`<button class="ck" data-chk="${vid(d,i)}" aria-pressed="${isV(d,i)}" aria-label="${esc(n)} 다녀옴">${CK}</button>`;
 const vtBtn=(d,i)=>`<button class="vt" data-chk="${vid(d,i)}" aria-pressed="${isV(d,i)}"><i>${CK}</i>${isV(d,i)?"다녀왔어요":"다녀옴 표시"}</button>`;
-let visSynced=false;
+let visSynced=false,VREF=null;
 function saveVisLocal(){store.set("visited",JSON.stringify([...VIS]))}
 function toggleV(id){
  const on=!VIS.has(id);on?VIS.add(id):VIS.delete(id);saveVisLocal();
- if(CAP.db&&visSynced){const ref=CAP.db.doc("visited/"+id);(on?ref.set({id,on:true,t:Date.now()}):ref.delete()).catch(()=>{})}
+ if(VREF&&visSynced){const ref=VREF(id);(on?ref.set({id,on:true,t:Date.now()}):ref.delete()).catch(()=>toast("저장에 실패했어요. 인터넷 연결을 확인해 주세요"))}
  toast(on?"다녀온 곳으로 표시했어요":"표시를 해제했어요");
  applyVis();
 }
@@ -534,13 +550,16 @@ function applyVis(){
  } else if(state.tab==="home")render(true);
 }
 async function syncVisited(){
- const db=await useCap("db");if(!db)return;
+ let col;
+ const fb=await useFirebase();
+ if(fb){col=fcol("visited");VREF=id=>col.doc(id)}
+ else{const db=await useCap("db");if(!db)return;col=db.collection("visited");VREF=id=>db.doc("visited/"+id)}
  const timer=setTimeout(()=>{},10000);
- try{db.collection("visited").onSnapshot(snap=>{clearTimeout(timer);
+ try{col.onSnapshot(snap=>{clearTimeout(timer);
    const cloud=new Set();snap.docs.forEach(d=>{const x=d.data();if(x&&x.on&&x.id)cloud.add(x.id)});
    if(!visSynced){visSynced=true;
     if(!snap.metadata||!snap.metadata.fromCache){ // 처음: 이 기기에만 있던 체크를 올림
-     [...VIS].filter(id=>!cloud.has(id)).forEach(id=>db.doc("visited/"+id).set({id,on:true,t:Date.now()}).catch(()=>{}));
+     [...VIS].filter(id=>!cloud.has(id)).forEach(id=>VREF(id).set({id,on:true,t:Date.now()}).catch(()=>{}));
      VIS.forEach(id=>cloud.add(id));
     }}
    VIS=cloud;saveVisLocal();applyVis();
@@ -780,7 +799,12 @@ const IDB={db:null,open(){return this.db?Promise.resolve(this.db):new Promise((r
  async del(id){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction("photos","readwrite");t.objectStore("photos").delete(id);t.oncomplete=res;t.onerror=()=>rej(t.error)})}};
 const urlCache=new Map();
 function localUrls(o){if(!urlCache.has(o.id))urlCache.set(o.id,{url:URL.createObjectURL(o.blob),thumb:o.tblob?URL.createObjectURL(o.tblob):null});return urlCache.get(o.id)}
+const phSort=(a,b)=>(a.day-b.day)||(a.stop-b.stop)||(a.ts-b.ts);
 async function initPhotos(){
+ const fb=await useFirebase();
+ if(fb){phMode="fb";phNote="이 주소를 여는 가족 모두 같은 사진첩을 봐요";
+  try{fcol("photos").onSnapshot(snap=>{PH=snap.docs.map(d=>d.data()).filter(x=>x&&x.id).sort(phSort);if(state.tab==="photo")renderPhotos()},()=>{phNote="사진첩 연결에 실패했어요";if(state.tab==="photo")renderPhotos()})}catch(e){}
+  if(state.tab==="photo")renderPhotos();return}
  if(window.claude&&claude.use){
   const timer=setTimeout(()=>{if(phMode==="loading")goLocal("클라우드 연결이 늦어 이 기기에 저장해요")},12000);
   const [db,as]=await Promise.all([useCap("db"),useCap("assets")]);
@@ -801,7 +825,7 @@ async function goLocal(note){
  if(state.tab==="photo")renderPhotos();
 }
 function photo(){
- const canUp=phMode==="cloud"||phMode==="local";
+ const canUp=phMode==="cloud"||phMode==="local"||phMode==="fb";
  const cnt=d=>PH.filter(p=>p.day===d).length;
  const days=state.pf==="all"?[0,1,2,3]:[+state.pf];
  const upBtn=(d,label,pri)=>canUp?`<label class="btn ${pri?"pri":""}" style="cursor:pointer">${label}<input class="pick" data-upday="${d}" type="file" accept="image/*" multiple hidden></label>`:"";
@@ -817,7 +841,7 @@ function photo(){
  ${PH.length||state.pf!=="all"?days.map(d=>{const a=PH.filter(p=>p.day===d);return`<div class="pgroup"><h3>${DAYS[d].tag} · ${esc(DAYS[d].title)}</h3><span class="muted">${a.length}장</span></div>
   ${a.length?`<div class="grid">${a.map(p=>`<button data-ph="${esc(p.id)}" aria-label="${esc(p.place||DAYS[d].tag)} 사진 보기"><img src="${esc(p.thumb||p.url)}" alt="" loading="lazy">${p.place?`<span class="tag">${esc(p.place)}</span>`:""}</button>`).join("")}</div>`:`<div class="muted" style="margin:0 20px">아직 사진이 없어요.</div>`}`}).join("")
  :`<div class="empty"><svg viewBox="0 0 120 90"><rect x="10" y="14" width="100" height="70" rx="12" fill="var(--mint2)"/><circle cx="42" cy="40" r="9" fill="#ffc83d"/><path d="M14 78l32-28 22 18 14-12 26 22z" fill="var(--mint)"/></svg><b>${phMode==="loading"?"사진첩을 불러오는 중이에요":"아직 사진이 없어요"}</b><div class="muted" style="margin-top:4px">${canUp?"'사진 올리기'로 휴대폰 사진을 여러 장 한 번에 올릴 수 있어요. 일차와 장소를 붙여 정리돼요.":esc(phNote)}</div></div>`}
- <div class="card muted" style="font-size:13px">${phMode==="cloud"?"사진은 이 페이지에 저장돼 가족이 같이 볼 수 있어요. 올리기와 삭제는 페이지 편집 권한이 있는 분만 할 수 있어요.":phMode==="local"?"지금은 이 기기의 브라우저에만 저장돼요. 브라우저 기록을 지우면 사라질 수 있으니 여행이 끝나면 '전체 저장'으로 꼭 보관하세요.":""}</div>`;
+ <div class="card muted" style="font-size:13px">${phMode==="fb"?"사진은 온라인 사진첩에 저장돼 이 주소를 여는 가족 모두 같이 보고 올리고 지울 수 있어요. 저장 공간을 위해 긴 변 1600px로 줄여 올라가요(원본은 각자 휴대폰에 남아 있어요).":phMode==="cloud"?"사진은 이 페이지에 저장돼 가족이 같이 볼 수 있어요. 올리기와 삭제는 페이지 편집 권한이 있는 분만 할 수 있어요.":phMode==="local"?"지금은 이 기기의 브라우저에만 저장돼요. 브라우저 기록을 지우면 사라질 수 있으니 여행이 끝나면 '전체 저장'으로 꼭 보관하세요.":""}</div>`;
 }
 function renderPhotos(){if(state.tab!=="photo")return;const y=scrollY;$("#view").innerHTML=photo();scrollTo(0,y);bindPick()}
 function bindPick(){document.querySelectorAll(".pick").forEach(p=>p.addEventListener("change",()=>{const f=[...p.files];p.value="";if(f.length)openUpload(f,+p.dataset.upday)}))}
@@ -825,6 +849,16 @@ async function makeThumb(file){
  try{const bmp=await createImageBitmap(file);const S=360,r=Math.max(S/bmp.width,S/bmp.height),w=Math.round(bmp.width*r),h=Math.round(bmp.height*r);
   const c=document.createElement("canvas");c.width=S;c.height=S;c.getContext("2d").drawImage(bmp,(S-w)/2,(S-h)/2,w,h);bmp.close&&bmp.close();
   return await new Promise(res=>c.toBlob(res,"image/jpeg",.8))}catch(e){return null}
+}
+async function toJpeg(file,max,limit,square){
+ let bmp;try{bmp=await createImageBitmap(file)}catch(e){throw new Error("이 사진 형식은 올릴 수 없어요 (HEIC는 아이폰 설정 > 카메라 > 포맷 > '높은 호환성'으로 찍으면 돼요)")}
+ const c=document.createElement("canvas"),x=c.getContext("2d");let q=.85,m=max,out="",w=0,h=0;
+ for(let k=0;k<8;k++){
+  if(square){const r=Math.max(m/bmp.width,m/bmp.height);w=h=m;c.width=c.height=m;const dw=bmp.width*r,dh=bmp.height*r;x.drawImage(bmp,(m-dw)/2,(m-dh)/2,dw,dh)}
+  else{const r=Math.min(1,m/Math.max(bmp.width,bmp.height));w=Math.round(bmp.width*r);h=Math.round(bmp.height*r);c.width=w;c.height=h;x.drawImage(bmp,0,0,w,h)}
+  out=c.toDataURL("image/jpeg",q);if(out.length<limit)break;
+  if(q>.6)q-=.1;else m=Math.round(m*.85)}
+ bmp.close&&bmp.close();if(out.length>=limit)throw new Error("사진이 너무 커서 올리지 못했어요");return{data:out,w,h};
 }
 function openUpload(files,pre){
  const cd=pre>=0?pre:Math.max(0,dayIdx(today()));
@@ -846,7 +880,11 @@ function openUpload(files,pre){
   $("#upGo").disabled=true;$("#upCancel").disabled=true;$("#upBar").hidden=false;let ok=0,fail=0;
   for(let i=0;i<files.length;i++){const f=files[i];$("#upMsg").textContent=`${i+1}/${files.length}장 올리는 중…`;
    try{const tb=await makeThumb(f);const meta={day,stop,place,ts:f.lastModified||Date.now(),name:f.name||"photo.jpg",type:f.type||"image/jpeg",size:f.size};
-    if(phMode==="cloud"){const a=await CAP.assets.upload(f);let tu=null;if(tb){try{tu=await CAP.assets.upload(tb)}catch(e){}}
+    if(phMode==="fb"){const big=await toJpeg(f,1600,950000),th=await toJpeg(f,360,110000,1);
+     const id="p"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+     await fcol("photoData").doc(id).set({img:big.data});
+     await fcol("photos").doc(id).set({id,day,stop,place,ts:meta.ts,name:meta.name,type:"image/jpeg",thumb:th.data,up:Date.now(),w:big.w,h:big.h});}
+    else if(phMode==="cloud"){const a=await CAP.assets.upload(f);let tu=null;if(tb){try{tu=await CAP.assets.upload(tb)}catch(e){}}
      await CAP.db.doc("photos/"+a.id).set({...meta,id:a.id,url:a.url,thumb:tu?tu.url:null,thumbId:tu?tu.id:null,type:a.contentType||meta.type,up:Date.now()});}
     else{const id="p"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);await IDB.put({...meta,id,blob:f,tblob:tb});const u=localUrls({id,blob:f,tblob:tb});PH.push({...meta,id,...u})}
     ok++}catch(e){fail++;$("#upMsg").textContent=(e&&e.message)?String(e.message):"한 장을 올리지 못했어요"}
@@ -857,7 +895,9 @@ function openUpload(files,pre){
 }
 const extOf=p=>{const t=(p.type||"").toLowerCase();return t.includes("png")?"png":t.includes("webp")?"webp":t.includes("gif")?"gif":t.includes("heic")?"heic":"jpg"};
 const fname=(p,i)=>`${DAYS[p.day]?DAYS[p.day].tag:"사진"}_${p.place?p.place.replace(/[\\/:*?"<>|'&#]/g,"").replace(/\s+/g," ").trim()+"_":""}${pad(i+1)}.${extOf(p)}`;
-async function blobOf(p){if(phMode==="local"){const all=await IDB.all();const o=all.find(x=>x.id===p.id);return o&&o.blob}const r=await fetch(p.url);if(!r.ok)throw new Error("사진을 불러오지 못했어요");return r.blob()}
+const fullCache=new Map();
+async function fullUrl(p){if(p.url)return p.url;if(fullCache.has(p.id))return fullCache.get(p.id);const d=await fcol("photoData").doc(p.id).get();const u=d.exists?d.data().img:p.thumb;fullCache.set(p.id,u);return u}
+async function blobOf(p){if(phMode==="fb"){const u=await fullUrl(p);return (await fetch(u)).blob()}if(phMode==="local"){const all=await IDB.all();const o=all.find(x=>x.id===p.id);return o&&o.blob}const r=await fetch(p.url);if(!r.ok)throw new Error("사진을 불러오지 못했어요");return r.blob()}
 async function saveBlob(name,blob){
  const dl=await useCap("downloads");
  if(dl){try{await dl.save({filename:name,data:blob});return true}catch(e){if(e&&e.code==="declined")return false;if(e&&e.code==="host_unavailable"){toast("이 앱에서는 저장할 수 없어요. 브라우저에서 열어 주세요");return false}}}
@@ -887,12 +927,13 @@ function lbList(){return PH.filter(p=>state.pf==="all"||String(p.day)===state.pf
 function openLb(id){const l=lbList();lbI=l.findIndex(p=>p.id===id);if(lbI<0)return;drawLb()}
 function drawLb(){
  const l=lbList(),p=l[lbI];if(!p){$("#overlay").innerHTML="";return}
- const canDel=phMode==="cloud"||phMode==="local";
+ const canDel=phMode==="cloud"||phMode==="local"||phMode==="fb";
  $("#overlay").innerHTML=`<div class="lb" role="dialog" aria-modal="true" aria-label="사진 보기">
   <div class="top2"><div><b>${esc(DAYS[p.day]?DAYS[p.day].tag:"")}${p.place?" · "+esc(p.place):""}</b><small>${new Date(p.ts).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})} · ${lbI+1}/${l.length}</small></div><button id="lbX">닫기</button></div>
-  <div class="stage" id="lbStage"><img src="${esc(p.url)}" alt="${esc(p.place||"여행 사진")}">${lbI>0?`<button class="nav p" id="lbP" aria-label="이전 사진">‹</button>`:""}${lbI<l.length-1?`<button class="nav n" id="lbN" aria-label="다음 사진">›</button>`:""}</div>
+  <div class="stage" id="lbStage"><img id="lbImg" src="${esc(p.url||p.thumb||"")}" alt="${esc(p.place||"여행 사진")}">${lbI>0?`<button class="nav p" id="lbP" aria-label="이전 사진">‹</button>`:""}${lbI<l.length-1?`<button class="nav n" id="lbN" aria-label="다음 사진">›</button>`:""}</div>
   <div class="bot"><button id="lbSave">이 사진 저장</button>${canDel?`<button id="lbDel">삭제</button>`:""}</div></div>`;
  $("#lbX").onclick=()=>{$("#overlay").innerHTML="";lbI=-1};
+ if(!p.url&&phMode==="fb"){const want=p.id;fullUrl(p).then(u=>{const im=$("#lbImg");if(im&&lbList()[lbI]&&lbList()[lbI].id===want)im.src=u}).catch(()=>{})}
  const P=$("#lbP"),N=$("#lbN");if(P)P.onclick=()=>{lbI--;drawLb()};if(N)N.onclick=()=>{lbI++;drawLb()};
  $("#lbSave").onclick=async()=>{try{const bl=await blobOf(p);if(await saveBlob(fname(p,lbI),bl))toast("저장했어요")}catch(e){toast("저장하지 못했어요")}};
  const D=$("#lbDel");if(D)D.onclick=()=>confirmDel(p);
@@ -900,10 +941,11 @@ function drawLb(){
  st.addEventListener("touchend",e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(dx>50&&lbI>0){lbI--;drawLb()}else if(dx<-50&&lbI<l.length-1){lbI++;drawLb()}});
 }
 function confirmDel(p){
- const d=document.createElement("div");d.className="dlg";d.innerHTML=`<div class="pn" role="alertdialog" aria-modal="true"><b style="font-size:17px">이 사진을 삭제할까요?</b><p class="muted" style="margin:6px 0 14px">${phMode==="cloud"?"가족 모두의 사진첩에서 지워지고 되돌릴 수 없어요.":"이 기기에서 지워지고 되돌릴 수 없어요."}</p><div class="row"><button class="btn" id="dNo" style="flex:1">취소</button><button class="btn" id="dYes" style="flex:1;background:var(--red);border-color:var(--red);color:#fff">삭제</button></div></div>`;
+ const d=document.createElement("div");d.className="dlg";d.innerHTML=`<div class="pn" role="alertdialog" aria-modal="true"><b style="font-size:17px">이 사진을 삭제할까요?</b><p class="muted" style="margin:6px 0 14px">${phMode==="cloud"||phMode==="fb"?"가족 모두의 사진첩에서 지워지고 되돌릴 수 없어요.":"이 기기에서 지워지고 되돌릴 수 없어요."}</p><div class="row"><button class="btn" id="dNo" style="flex:1">취소</button><button class="btn" id="dYes" style="flex:1;background:var(--red);border-color:var(--red);color:#fff">삭제</button></div></div>`;
  document.body.appendChild(d);d.querySelector("#dNo").onclick=()=>d.remove();
  d.querySelector("#dYes").onclick=async()=>{d.remove();
-  try{if(phMode==="cloud"){await CAP.db.doc("photos/"+p.id).delete();try{await CAP.assets.delete(p.id)}catch(e){}if(p.thumbId)try{await CAP.assets.delete(p.thumbId)}catch(e){}}
+  try{if(phMode==="fb"){await fcol("photos").doc(p.id).delete();await fcol("photoData").doc(p.id).delete().catch(()=>{});fullCache.delete(p.id)}
+   else if(phMode==="cloud"){await CAP.db.doc("photos/"+p.id).delete();try{await CAP.assets.delete(p.id)}catch(e){}if(p.thumbId)try{await CAP.assets.delete(p.thumbId)}catch(e){}}
    else{await IDB.del(p.id);PH=PH.filter(x=>x.id!==p.id)}
    toast("삭제했어요");const l=lbList();if(!l.length){$("#overlay").innerHTML="";lbI=-1}else{lbI=Math.min(lbI,l.length-1);drawLb()}renderPhotos()}catch(e){toast("삭제하지 못했어요")}};
 }
@@ -969,7 +1011,7 @@ document.addEventListener("click",e=>{
  if(b.id==="saveKey"){const v=$("#key").value.trim();store.set("gmapsKey",v||null);if(window.google&&google.maps){toast("저장했어요. 새로 불러오는 중…");setTimeout(()=>location.reload(),600);return}gReady=false;gFailed="";window.__gLoading=0;toast(v?"저장했어요. 연결을 확인하는 중…":"키를 지웠어요");loadGoogle();return render(true)}
  if(b.id==="clearKey"){store.set("gmapsKey",null);gFailed="";toast("키를 지웠어요");return render(true)}
  if(b.id==="copyAddr"){navigator.clipboard.writeText("台北新板希爾頓酒店 新北市板橋區縣民大道二段3號").then(()=>toast("주소를 복사했어요"),()=>toast("복사가 지원되지 않아요"))}
- if(b.id==="resetV"){const ids=[...VIS];VIS.clear();saveVisLocal();if(CAP.db&&visSynced)ids.forEach(id=>CAP.db.doc("visited/"+id).delete().catch(()=>{}));toast("체크를 모두 지웠어요");render(true)}
+ if(b.id==="resetV"){const ids=[...VIS];VIS.clear();saveVisLocal();if(VREF&&visSynced)ids.forEach(id=>VREF(id).delete().catch(()=>{}));toast("체크를 모두 지웠어요");render(true)}
 });
 document.addEventListener("keydown",e=>{
  if($(".lb")){if(e.key==="Escape"){$("#overlay").innerHTML="";lbI=-1}if(e.key==="ArrowLeft"&&lbI>0){lbI--;drawLb()}if(e.key==="ArrowRight"&&lbI<lbList().length-1){lbI++;drawLb()}return}
