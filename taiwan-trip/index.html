@@ -129,6 +129,7 @@ h1,h2,h3{margin:0;line-height:1.2;text-wrap:balance}
 .pc{flex:0 0 86%;scroll-snap-align:center;background:var(--card);border-radius:18px;padding:14px 16px;border:2px solid transparent;cursor:pointer}
 .pc.on{border-color:var(--mint)}
 .pc .hd{display:flex;align-items:center;gap:10px}
+.pc .hd .ck{margin:0 2px 0 4px;flex:none;width:26px;height:26px}
 .pc .no{width:30px;height:30px;border-radius:50%;background:var(--mint);color:#fff;font-weight:800;font-size:14px;display:grid;place-items:center;flex:none}
 .pc.vis .no{background:var(--vis)}
 .pc .nm{font-weight:800;font-size:17px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -198,6 +199,12 @@ details.all .tl li{cursor:pointer}
 .filt button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .pgroup{margin:16px 16px 8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .pgroup h3{font-size:17px;font-weight:800}
+.sgrid{display:grid;gap:8px}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--bg)}
+.srow.all{background:var(--mint2)}
+.srow b{font-size:15px}.srow small{font-weight:500;color:var(--sub);font-size:12px;margin-left:4px;white-space:nowrap}
+.srow .btn{min-height:40px;padding:0 12px;font-size:14px}
+.srow .btn:disabled{opacity:.4}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0 16px;border-radius:14px;overflow:hidden}
 .grid button{border:0;padding:0;aspect-ratio:1;background:var(--line);position:relative;overflow:hidden}
 .grid img{width:100%;height:100%;object-fit:cover;display:block}
@@ -242,7 +249,7 @@ details.all .tl li{cursor:pointer}
 <script>
 {
 /* ================= 설정 ================= */
-const GOOGLE_MAPS_KEY_DEFAULT = ""; // 웹에 직접 올릴 때 여기에 키를 넣어도 됩니다
+const GOOGLE_MAPS_KEY_DEFAULT = "AIzaSyB49Q3nPY5A4hK-YUWlEYkJ9dkOHkedX0I"; // https://ajin-97.github.io/* 에서만 작동하도록 제한된 키
 const TRIP={start:"2026-12-12",end:"2026-12-15"};
 const LOCS={taipei:{name:"타이베이",lat:25.04,lng:121.56},tamsui:{name:"단수이",lat:25.17,lng:121.44},jiufen:{name:"루이팡·지우펀",lat:25.11,lng:121.84},taoyuan:{name:"타오위안 공항",lat:25.08,lng:121.23}};
 const SNAP={at:"12월 11일 오전 10시 예보",
@@ -613,10 +620,10 @@ function mapView(){
  <div class="mapwrap" id="map"><div class="mtools"><button id="fitAll">전체 보기</button></div><span class="badge" id="mapBadge"></span></div>
  <div class="cnav"><button id="cPrev" aria-label="이전 장소">‹</button><span class="prog" id="prog">${prog(state.day)}</span><button id="cNext" aria-label="다음 장소">›</button></div>
  <div class="carousel" id="car" tabindex="0" aria-label="장소 카드">${D.stops.map((s,k)=>`<div class="pc ${k===state.sel?"on":""} ${isV(state.day,k)?"vis":""}" data-card="${k}">
-  <div class="hd"><span class="no">${k+1}</span><div style="flex:1"><div class="nm">${esc(s.n)}${s.fx?' <span class="chip red">예약</span>':""}</div><div class="lc">${esc(s.t)} · ${esc(s.c)}${s.sub?" · "+esc(s.sub):""}</div></div></div>
+  <div class="hd"><span class="no">${k+1}</span><div style="flex:1"><div class="nm">${esc(s.n)}${s.fx?' <span class="chip red">예약</span>':""}</div><div class="lc">${esc(s.t)} · ${esc(s.c)}${s.sub?" · "+esc(s.sub):""}</div></div>${ckBtn(state.day,k,s.n)}</div>
   <p>${esc(s.m||"")}</p>
   ${s.go?`<div class="go"><b>가는 법</b> ${goHtml(s.go)}</div>`:""}
-  <div class="row">${vtBtn(state.day,k)}<a class="btn pri" href="${gq(s.q)}" target="_blank" rel="noopener">구글 맵</a><a class="btn" href="${gdir(s.q,modeDir)}" target="_blank" rel="noopener">길찾기</a>${s.r?`<button class="btn" data-art="${s.r}">읽기</button>`:""}</div>
+  <div class="row"><a class="btn pri" href="${gq(s.q)}" target="_blank" rel="noopener">구글 맵</a><a class="btn" href="${gdir(s.q,modeDir)}" target="_blank" rel="noopener">길찾기</a>${s.r?`<button class="btn" data-art="${s.r}">읽기</button>`:""}</div>
  </div>`).join("")}</div>
  <details class="all"><summary>${esc(D.tag)} 장소 전체 목록 (${D.stops.length})</summary>
   <ol class="tl">${D.stops.map((x,k)=>`<li data-sel="${k}" class="${isV(state.day,k)?"vis":""}"><div class="tm">${esc(x.t)}</div><div class="dot"><span class="num ${x.mv?"mv":""}">${k+1}</span></div><div class="body"><div class="nm">${esc(x.n)}</div>${x.sub?`<div class="ds">${esc(x.sub)}</div>`:""}</div><div>${ckBtn(state.day,k,x.n)}</div></li>`).join("")}</ol>
@@ -679,7 +686,7 @@ function drawSvgMap(note){
 
 /* 구글 지도 */
 let gReady=false,gFailed="",gMap=null,gMarks=[];
-const gKey=()=>store.get("gmapsKey")||GOOGLE_MAPS_KEY_DEFAULT;
+const gKey=()=>GOOGLE_MAPS_KEY_DEFAULT||store.get("gmapsKey");
 function loadGoogle(){
  const key=gKey();if(!key||gReady||window.__gLoading)return;
  window.__gLoading=1;gFailed="";
@@ -785,28 +792,32 @@ async function goLocal(note){
 }
 function photo(){
  const canUp=phMode==="cloud"||phMode==="local";
- const list=PH.filter(p=>state.pf==="all"||String(p.day)===state.pf);
- const byDay=[0,1,2,3].map(d=>list.filter(p=>p.day===d)).map((a,d)=>[d,a]).filter(([d,a])=>a.length);
- const curDay=Math.max(0,dayIdx(today()));
+ const cnt=d=>PH.filter(p=>p.day===d).length;
+ const days=state.pf==="all"?[0,1,2,3]:[+state.pf];
+ const upBtn=(d,label,pri)=>canUp?`<label class="btn ${pri?"pri":""}" style="cursor:pointer">${label}<input class="pick" data-upday="${d}" type="file" accept="image/*" multiple hidden></label>`:"";
  return`<div class="dayhead"><h2>여행 사진첩</h2><div class="muted">${PH.length}장 · ${phMode==="loading"?"불러오는 중…":esc(phNote)}</div></div>
- <div class="pbar">${canUp?`<label class="btn pri" style="cursor:pointer">사진 올리기<input id="pick" type="file" accept="image/*" multiple hidden></label>`:""}
-  <button class="btn" id="dlAll" ${PH.length?"":"disabled"}>전체 한 번에 저장</button>
-  ${PH.length&&navigator.canShare?`<button class="btn" id="shareAll">사진 앱에 저장</button>`:""}</div>
- <div class="filt" role="group" aria-label="일차 필터">${[["all","전체"],...DAYS.map((d,i)=>[String(i),d.tag])].map(([v,l])=>`<button data-pf="${v}" aria-pressed="${state.pf===v}">${l} ${v==="all"?PH.length:PH.filter(p=>String(p.day)===v).length}</button>`).join("")}</div>
- ${list.length?byDay.map(([d,a])=>`<div class="pgroup"><h3>${DAYS[d].tag} · ${esc(DAYS[d].title)}</h3><span class="muted">${a.length}장</span></div>
-  <div class="grid">${a.map(p=>`<button data-ph="${esc(p.id)}" aria-label="${esc(p.place||DAYS[d].tag)} 사진 보기"><img src="${esc(p.thumb||p.url)}" alt="" loading="lazy">${p.place?`<span class="tag">${esc(p.place)}</span>`:""}</button>`).join("")}</div>`).join("")
+ <section class="card" style="padding:14px">
+  <div class="sec" style="margin-bottom:10px"><h2 style="font-size:16px">올리기 · 한 번에 저장</h2>${PH.length&&navigator.canShare?`<button class="btn" id="shareAll" style="min-height:36px;font-size:13px">사진 앱에 저장</button>`:""}</div>
+  <div class="sgrid">
+   <div class="srow all"><b>전체 <small>${PH.length}장</small></b>${upBtn(-1,"올리기",1)}<button class="btn" data-dl="all" ${PH.length?"":"disabled"}>전체 저장</button></div>
+   ${DAYS.map((d,i)=>`<div class="srow"><b>${d.tag} <small>${md(d.d)} · ${cnt(i)}장</small></b>${upBtn(i,"올리기")}<button class="btn" data-dl="${i}" ${cnt(i)?"":"disabled"}>${d.tag} 저장</button></div>`).join("")}
+  </div>
+ </section>
+ <div class="filt" role="group" aria-label="일차 필터">${[["all","전체"],...DAYS.map((d,i)=>[String(i),d.tag])].map(([v,l])=>`<button data-pf="${v}" aria-pressed="${state.pf===v}">${l} ${v==="all"?PH.length:cnt(+v)}</button>`).join("")}</div>
+ ${PH.length||state.pf!=="all"?days.map(d=>{const a=PH.filter(p=>p.day===d);return`<div class="pgroup"><h3>${DAYS[d].tag} · ${esc(DAYS[d].title)}</h3><span class="muted">${a.length}장</span></div>
+  ${a.length?`<div class="grid">${a.map(p=>`<button data-ph="${esc(p.id)}" aria-label="${esc(p.place||DAYS[d].tag)} 사진 보기"><img src="${esc(p.thumb||p.url)}" alt="" loading="lazy">${p.place?`<span class="tag">${esc(p.place)}</span>`:""}</button>`).join("")}</div>`:`<div class="muted" style="margin:0 20px">아직 사진이 없어요.</div>`}`}).join("")
  :`<div class="empty"><svg viewBox="0 0 120 90"><rect x="10" y="14" width="100" height="70" rx="12" fill="var(--mint2)"/><circle cx="42" cy="40" r="9" fill="#ffc83d"/><path d="M14 78l32-28 22 18 14-12 26 22z" fill="var(--mint)"/></svg><b>${phMode==="loading"?"사진첩을 불러오는 중이에요":"아직 사진이 없어요"}</b><div class="muted" style="margin-top:4px">${canUp?"'사진 올리기'로 휴대폰 사진을 여러 장 한 번에 올릴 수 있어요. 일차와 장소를 붙여 정리돼요.":esc(phNote)}</div></div>`}
- <div class="card muted" style="font-size:13px">${phMode==="cloud"?"사진은 이 페이지에 저장돼 가족이 같이 볼 수 있어요. 올리기와 삭제는 페이지 편집 권한이 있는 분만 할 수 있어요.":phMode==="local"?"지금은 이 기기의 브라우저에만 저장돼요. 브라우저 기록을 지우면 사라질 수 있으니 여행이 끝나면 '전체 한 번에 저장'으로 꼭 보관하세요.":""}</div>`;
+ <div class="card muted" style="font-size:13px">${phMode==="cloud"?"사진은 이 페이지에 저장돼 가족이 같이 볼 수 있어요. 올리기와 삭제는 페이지 편집 권한이 있는 분만 할 수 있어요.":phMode==="local"?"지금은 이 기기의 브라우저에만 저장돼요. 브라우저 기록을 지우면 사라질 수 있으니 여행이 끝나면 '전체 저장'으로 꼭 보관하세요.":""}</div>`;
 }
 function renderPhotos(){if(state.tab!=="photo")return;const y=scrollY;$("#view").innerHTML=photo();scrollTo(0,y);bindPick()}
-function bindPick(){const p=$("#pick");if(p)p.addEventListener("change",()=>{const f=[...p.files];p.value="";if(f.length)openUpload(f)})}
+function bindPick(){document.querySelectorAll(".pick").forEach(p=>p.addEventListener("change",()=>{const f=[...p.files];p.value="";if(f.length)openUpload(f,+p.dataset.upday)}))}
 async function makeThumb(file){
  try{const bmp=await createImageBitmap(file);const S=360,r=Math.max(S/bmp.width,S/bmp.height),w=Math.round(bmp.width*r),h=Math.round(bmp.height*r);
   const c=document.createElement("canvas");c.width=S;c.height=S;c.getContext("2d").drawImage(bmp,(S-w)/2,(S-h)/2,w,h);bmp.close&&bmp.close();
   return await new Promise(res=>c.toBlob(res,"image/jpeg",.8))}catch(e){return null}
 }
-function openUpload(files){
- const cd=Math.max(0,dayIdx(today()));
+function openUpload(files,pre){
+ const cd=pre>=0?pre:Math.max(0,dayIdx(today()));
  const ov=$("#overlay");
  const opts=d=>`<option value="-1">장소 선택 안 함</option>`+DAYS[d].stops.map((s,i)=>s.mv?"":`<option value="${i}">${i+1}. ${esc(s.n)}</option>`).join("");
  ov.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-label="사진 올리기"><div class="pn">
@@ -843,22 +854,22 @@ async function saveBlob(name,blob){
  try{const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return true}catch(e){toast("저장할 수 없는 화면이에요");return false}
 }
 function loadZip(){return window.JSZip?Promise.resolve(JSZip):new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";s.onload=()=>res(window.JSZip);s.onerror=rej;document.head.appendChild(s)})}
-async function downloadAll(){
- const list=PH.filter(p=>state.pf==="all"||String(p.day)===state.pf);if(!list.length)return;
- const b=$("#dlAll");if(b){b.disabled=true;b.textContent="준비 중…"}
+async function downloadAll(which){
+ const list=PH.filter(p=>which==="all"||String(p.day)===which);if(!list.length)return;
+ const b=document.querySelector(`[data-dl="${which}"]`),label=b?b.textContent:"";if(b){b.disabled=true;b.textContent="준비 중…"}
  try{const Z=await loadZip();const zip=new Z();const cnt={};
   for(let i=0;i<list.length;i++){const p=list[i];if(b)b.textContent=`준비 중 ${i+1}/${list.length}`;const key=p.day+"|"+p.place;cnt[key]=(cnt[key]||0);const blob=await blobOf(p);if(blob)zip.file(fname(p,cnt[key]++),blob)}
   const out=await zip.generateAsync({type:"blob",compression:"STORE"});
-  const ok=await saveBlob(`대만여행 사진${state.pf==="all"?"":" "+DAYS[+state.pf].tag} ${list.length}장.zip`,out);
+  const ok=await saveBlob(`대만여행 사진${which==="all"?"":" "+DAYS[+which].tag} ${list.length}장.zip`,out);
   if(ok)toast("ZIP 파일로 저장했어요. 파일 앱에서 열면 사진이 나와요");
  }catch(e){toast("한 번에 저장하지 못했어요. 사진을 하나씩 저장해 주세요")}
- if(b){b.disabled=false;b.textContent="전체 한 번에 저장"}
+ if(b){b.disabled=false;b.textContent=label}
 }
 async function shareAll(){
  const list=PH.filter(p=>state.pf==="all"||String(p.day)===state.pf);
  try{const files=[];for(let i=0;i<list.length;i++){const bl=await blobOf(list[i]);files.push(new File([bl],fname(list[i],i),{type:bl.type||"image/jpeg"}))}
-  if(!navigator.canShare||!navigator.canShare({files})){toast("이 화면에서는 사진 앱 저장을 지원하지 않아요. '전체 한 번에 저장'을 써 주세요");return}
-  await navigator.share({files,title:"대만 여행 사진"})}catch(e){if(!(e&&e.name==="AbortError"))toast("사진 앱 저장을 열지 못했어요. '전체 한 번에 저장'을 써 주세요")}
+  if(!navigator.canShare||!navigator.canShare({files})){toast("이 화면에서는 사진 앱 저장을 지원하지 않아요. '전체 저장'을 써 주세요");return}
+  await navigator.share({files,title:"대만 여행 사진"})}catch(e){if(!(e&&e.name==="AbortError"))toast("사진 앱 저장을 열지 못했어요. '전체 저장'을 써 주세요")}
 }
 /* 크게 보기 */
 let lbI=-1;
@@ -896,9 +907,9 @@ function info(){
   <div class="big">台北新板希爾頓酒店</div><div class="muted">힐튼 타이베이 신반 · 新北市板橋區縣民大道二段3號</div>
   <div class="row" style="margin-top:12px"><a class="btn pri" href="${gq("Hilton Taipei Sinban")}" target="_blank" rel="noopener">호텔 위치</a><button class="btn" id="copyAddr">주소 복사</button></div></section>
  <section class="card"><div class="sec"><h2 style="font-size:17px">구글 지도 연동</h2><span class="chip ${st[1]}">${st[0]}</span></div>
-  <label class="field"><span class="muted">Google Maps JavaScript API 키를 넣으면 지도 탭이 실제 구글 지도로 바뀌고, 다녀온 곳 체크도 마커에 바로 반영돼요. 키는 이 브라우저에만 저장돼요.</span><input id="key" type="password" autocomplete="off" value="${esc(key)}" placeholder="AIza..."></label>
-  <div class="row"><button class="btn pri" id="saveKey">저장하고 연결</button><button class="btn" id="clearKey">지우기</button></div>
-  <div class="note" style="margin-top:12px;border-color:var(--mint);background:var(--mint2)"><b>Claude 안에서 열면 구글 지도가 막혀요</b><br>보안 정책 때문에 claude.ai 화면에서는 구글 지도 서버에 접속할 수 없어서, 자체 경로 지도로 대신 보여줘요(체크·확대·구글 맵 바로가기는 모두 작동). 실제 구글 지도는 이 앱을 웹에 올린 주소(예: GitHub Pages, Netlify)에서 열면 작동해요. 구글 클라우드 콘솔에서 Maps JavaScript API를 켜고, 키의 '웹사이트 제한'에 그 주소를 추가해 주세요.</div></section>
+  <p style="margin:0 0 10px">API 키가 앱에 저장돼 있어서 어떤 기기·브라우저에서 열어도 따로 입력할 필요가 없어요. 키는 <b>https://ajin-97.github.io</b> 주소에서만 쓸 수 있게 제한돼 있어요.</p>
+  <div class="row"><a class="btn pri" href="https://ajin-97.github.io/taiwan-trip/" target="_blank" rel="noopener">구글 지도 버전 열기</a></div>
+  <div class="note" style="margin-top:12px;border-color:var(--mint);background:var(--mint2)"><b>Claude 안에서는 구글 지도가 막혀요</b><br>claude.ai 화면은 보안 정책 때문에 구글 지도 서버에 접속할 수 없어 자체 경로 지도로 보여줘요(체크·확대·구글 맵 바로가기는 모두 작동). 실제 구글 지도는 위 주소에서 열어 주세요.</div></section>
  <section class="card"><div class="sec"><h2 style="font-size:17px">비상 연락처</h2></div>
   <dl class="kv"><dt>경찰</dt><dd>110</dd><dt>구급·화재</dt><dd>119</dd><dt>외교부 영사콜센터</dt><dd>+82-2-3210-0404 (24시간)</dd><dt>주타이베이 한국대표부</dt><dd>+886-2-2758-8320</dd></dl></section>
  <section class="card"><div class="sec"><h2 style="font-size:17px">2일차 현장 결제 메모</h2></div>
@@ -920,7 +931,7 @@ function render(keep){
 function go(tab,extra){if(speaking)speak();Object.assign(state,{tab},extra||{});try{history.replaceState(null,"","#"+tab)}catch(e){}render()}
 
 document.addEventListener("click",e=>{
- const b=e.target.closest("[data-chk],[data-tab],[data-sim],[data-day],[data-sel],[data-card],[data-art],[data-go],[data-goto],[data-fs],[data-pf],[data-ph],#fitAll,#cPrev,#cNext,#saveKey,#clearKey,#copyAddr,#tts,#dlAll,#shareAll,#resetV");if(!b)return;
+ const b=e.target.closest("[data-chk],[data-tab],[data-sim],[data-day],[data-sel],[data-card],[data-art],[data-go],[data-goto],[data-fs],[data-pf],[data-ph],[data-dl],#fitAll,#cPrev,#cNext,#saveKey,#clearKey,#copyAddr,#tts,#dlAll,#shareAll,#resetV");if(!b)return;
  if(b.dataset.chk)return toggleV(b.dataset.chk);
  if(b.dataset.tab){const ex=b.dataset.tab==="read"?{art:null}:{};if(b.dataset.tab==="map"&&state.tab!=="map"){const ti=dayIdx(today());if(ti>=0&&ti!==state.day){ex.day=ti;ex.sel=0}}return go(b.dataset.tab,ex)}
  if(b.dataset.sim!==undefined){state.sim=b.dataset.sim||null;store.set("sim",state.sim);return render(true)}
@@ -934,7 +945,7 @@ document.addEventListener("click",e=>{
  if(b.dataset.pf!==undefined){state.pf=b.dataset.pf;return renderPhotos()}
  if(b.dataset.ph!==undefined)return openLb(b.dataset.ph);
  if(b.id==="tts")return speak();
- if(b.id==="dlAll")return downloadAll();
+ if(b.dataset.dl!==undefined)return downloadAll(b.dataset.dl);
  if(b.id==="shareAll")return shareAll();
  if(b.id==="fitAll"&&mapCtl)return mapCtl.fit();
  if(b.id==="cPrev")return mapPick(Math.max(state.sel-1,0),true);
