@@ -123,8 +123,9 @@ h1,h2,h3{margin:0;line-height:1.2;text-wrap:balance}
 .badge{position:absolute;left:10px;bottom:10px;font-size:11px;color:var(--sub);background:var(--card);border-radius:8px;padding:2px 8px;opacity:.92;z-index:2;max-width:calc(100% - 20px)}
 .pin{cursor:pointer}
 .cnav{display:flex;justify-content:space-between;align-items:center;padding:8px 16px 0}
+.cnav button:disabled{opacity:.35;cursor:default}
 .cnav button{border:1px solid var(--line);background:var(--card);border-radius:12px;min-width:44px;min-height:40px;font-weight:800;font-size:18px}
-.carousel{display:flex;align-items:flex-start;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 16px 4px;scrollbar-width:none;scroll-padding:0 16px}
+.carousel{position:relative;display:flex;align-items:flex-start;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 16px 4px;scrollbar-width:none;scroll-padding:0 16px}
 .carousel::-webkit-scrollbar{display:none}
 .pc{flex:0 0 86%;scroll-snap-align:center;background:var(--card);border-radius:18px;padding:14px 16px;border:2px solid transparent;cursor:pointer}
 .pc.on{border-color:var(--mint)}
@@ -618,24 +619,28 @@ function mapView(){
  const route="https://www.google.com/maps/dir/?api=1&origin="+encodeURIComponent(pts[0].q)+"&destination="+encodeURIComponent(pts[pts.length-1].q)+(way?"&waypoints="+encodeURIComponent(way):"")+"&travelmode="+modeDir;
  return`<div class="daytabs" role="group" aria-label="일차 선택">${DAYS.map((d,k)=>`<button data-day="${k}" aria-pressed="${k===state.day}"><b>${d.tag}</b><small>${md(d.d)} (${dow(d.d)})</small></button>`).join("")}</div>
  <div class="mapwrap" id="map"><div class="mtools"><button id="fitAll">전체 보기</button></div><span class="badge" id="mapBadge"></span></div>
- <div class="cnav"><button id="cPrev" aria-label="이전 장소">‹</button><span class="prog" id="prog">${prog(state.day)}</span><button id="cNext" aria-label="다음 장소">›</button></div>
+ <div class="cnav"><button id="cPrev" aria-label="이전 장소" ${state.sel<=0?"disabled":""}>‹</button><span class="prog" id="prog">${prog(state.day)}</span><button id="cNext" aria-label="다음 장소" ${state.sel>=D.stops.length-1?"disabled":""}>›</button></div>
  <div class="carousel" id="car" tabindex="0" aria-label="장소 카드">${D.stops.map((s,k)=>`<div class="pc ${k===state.sel?"on":""} ${isV(state.day,k)?"vis":""}" data-card="${k}">
   <div class="hd"><span class="no">${k+1}</span><div style="flex:1"><div class="nm">${esc(s.n)}${s.fx?' <span class="chip red">예약</span>':""}</div><div class="lc">${esc(s.t)} · ${esc(s.c)}${s.sub?" · "+esc(s.sub):""}</div></div>${ckBtn(state.day,k,s.n)}</div>
   <p>${esc(s.m||"")}</p>
   ${s.go?`<div class="go"><b>가는 법</b> ${goHtml(s.go)}</div>`:""}
   <div class="row"><a class="btn pri" href="${gq(s.q)}" target="_blank" rel="noopener">구글 맵</a><a class="btn" href="${gdir(s.q,modeDir)}" target="_blank" rel="noopener">길찾기</a>${s.r?`<button class="btn" data-art="${s.r}">읽기</button>`:""}</div>
  </div>`).join("")}</div>
- <details class="all"><summary>${esc(D.tag)} 장소 전체 목록 (${D.stops.length})</summary>
+ <details class="all" ${state.allOpen===false?"":"open"}><summary>${esc(D.tag)} 장소 전체 목록 (${D.stops.length})</summary>
   <ol class="tl">${D.stops.map((x,k)=>`<li data-sel="${k}" class="${isV(state.day,k)?"vis":""}"><div class="tm">${esc(x.t)}</div><div class="dot"><span class="num ${x.mv?"mv":""}">${k+1}</span></div><div class="body"><div class="nm">${esc(x.n)}</div>${x.sub?`<div class="ds">${esc(x.sub)}</div>`:""}</div><div>${ckBtn(state.day,k,x.n)}</div></li>`).join("")}</ol>
   <div class="row" style="padding:0 0 14px"><a class="btn" href="${route}" target="_blank" rel="noopener">구글 맵으로 전체 경로 열기</a></div>
  </details>
  <div class="card"><div class="sec"><h2 style="font-size:17px">${esc(D.title)}</h2></div><p style="margin:0">${esc(D.memo)}</p>${state.day===2?`<div class="row" style="margin-top:12px"><button class="btn pri" data-art="mrt">3일차 지하철 타는 법</button></div>`:""}</div>`;
 }
-let carT=0;
+let carT=0,carLock=0;
+const cardLeft=(car,c)=>Math.max(0,Math.min(c.offsetLeft-(car.clientWidth-c.clientWidth)/2,car.scrollWidth-car.clientWidth));
 function setupCarousel(){
  const car=$("#car");if(!car)return;
- const c0=car.querySelector(`[data-card="${state.sel}"]`);if(c0)car.scrollLeft=c0.offsetLeft-(car.clientWidth-c0.clientWidth)/2;
- car.addEventListener("scroll",()=>{clearTimeout(carT);carT=setTimeout(()=>{
+ const c0=car.querySelector(`[data-card="${state.sel}"]`);if(c0)car.scrollLeft=cardLeft(car,c0);
+ car.addEventListener("scroll",()=>{clearTimeout(carT);carT=setTimeout(()=>{if(Date.now()<carLock)return;
+  const n=car.querySelectorAll("[data-card]").length;
+  if(car.scrollLeft<=2){if(state.sel!==0)mapPick(0,false);return}
+  if(car.scrollLeft>=car.scrollWidth-car.clientWidth-2){if(state.sel!==n-1)mapPick(n-1,false);return}
   const mid=car.scrollLeft+car.clientWidth/2;let best=0,bd=1e9;
   car.querySelectorAll("[data-card]").forEach(c=>{const d=Math.abs(c.offsetLeft+c.clientWidth/2-mid);if(d<bd){bd=d;best=+c.dataset.card}});
   if(best!==state.sel)mapPick(best,false)},120)});
@@ -644,7 +649,8 @@ function setupCarousel(){
 function mapPick(i,scroll){
  state.sel=i;
  document.querySelectorAll("[data-card]").forEach(c=>c.classList.toggle("on",+c.dataset.card===i));
- if(scroll){const car=$("#car"),c=car&&car.querySelector(`[data-card="${i}"]`);if(c)car.scrollTo({left:c.offsetLeft-(car.clientWidth-c.clientWidth)/2,behavior:reduce()?"auto":"smooth"})}
+ if(scroll){const car=$("#car"),c=car&&car.querySelector(`[data-card="${i}"]`);if(c){carLock=Date.now()+700;car.scrollTo({left:cardLeft(car,c),behavior:reduce()?"auto":"smooth"})}}
+ const pv=$("#cPrev"),nx=$("#cNext");if(pv)pv.disabled=i<=0;if(nx)nx.disabled=i>=DAYS[state.day].stops.length-1;
  if(mapCtl)mapCtl.focus(i);
 }
 
@@ -677,7 +683,8 @@ function drawSvgMap(note){
  let raf=0;
  const anim=to=>{cancelAnimationFrame(raf);const from=vb.slice(),t0=performance.now(),dur=reduce()?1:450;
   const step=n=>{const q=Math.min(1,(n-t0)/dur),e=1-Math.pow(1-q,3);vb=from.map((v,i)=>v+(to[i]-v)*e);draw();if(q<1)raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)};
- const focus=i=>{const p=pt[i],w2=W*.25,h2=Hh*.25;anim([p[0]-w2/2,p[1]-h2/2+h2*.08,w2,h2])};
+ const focus=i=>{const p=pt[i];let d=0;[i-1,i+1].forEach(j=>{const q=pt[j];if(q)d=Math.max(d,Math.abs(q[0]-p[0]),Math.abs(q[1]-p[1])*W/Hh)});
+  const w2=Math.max(W*.14,Math.min(W,d?d*2.6:W*.22)),h2=w2*Hh/W;anim([p[0]-w2/2,p[1]-h2/2+h2*.06,w2,h2])};
  el.querySelectorAll("svg").forEach(n=>n.remove());el.prepend(svg);draw();
  svg.addEventListener("click",e=>{const g=e.target.closest("[data-pin]");if(g)mapPick(+g.dataset.pin,true)});
  $("#mapBadge").textContent=note||"자체 경로 지도 · 번호를 누르면 확대돼요";
@@ -712,7 +719,10 @@ function mountMap(){
   paint();
   const fit=()=>{const b=new google.maps.LatLngBounds();D.stops.forEach(s=>b.extend({lat:s.lat,lng:s.lng}));gMap.fitBounds(b,40)};
   fit();
-  mapCtl={focus:i=>{paint();gMap.panTo({lat:D.stops[i].lat,lng:D.stops[i].lng});gMap.setZoom(16)},fit,redraw:paint};
+  const near=i=>{const c=D.stops[i],b=new google.maps.LatLngBounds();b.extend({lat:c.lat,lng:c.lng});let far=false;[i-1,i+1].forEach(j=>{const q=D.stops[j];if(q&&(Math.abs(q.lat-c.lat)>1e-4||Math.abs(q.lng-c.lng)>1e-4)){b.extend({lat:q.lat,lng:q.lng});far=true}});return far?b:null};
+  mapCtl={focus:i=>{paint();const c={lat:D.stops[i].lat,lng:D.stops[i].lng},b=near(i);
+    if(!b){gMap.panTo(c);if(gMap.getZoom()<15)gMap.setZoom(16);return}
+    const pre=gMap.getZoom();gMap.fitBounds(b,{top:60,bottom:40,left:40,right:40});google.maps.event.addListenerOnce(gMap,"idle",()=>{if(gMap.getZoom()>17)gMap.setZoom(17);gMap.panTo(c)})},fit,redraw:paint};
   $("#mapBadge").textContent="Google 지도";
  } else {
   const why=gKey()?(gFailed==="key"?"구글 지도 키 오류 · 자체 지도로 표시 중":gFailed==="blocked"?"이 화면에선 구글 지도가 막혀 자체 지도로 표시 중":"구글 지도 불러오는 중…"):"";
@@ -924,11 +934,17 @@ function render(keep){
  document.querySelectorAll(".tabbar button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab===state.tab?"page":"false"));
  const t=today(),i=dayIdx(t),days=Math.round((new Date(TRIP.start+"T12:00:00")-new Date(t+"T12:00:00"))/864e5);
  $("#dday").textContent=i>=0?DAYS[i].tag:days>0?"D-"+days:"여행 완료";
- if(state.tab==="map"){mountMap();setupCarousel();if(mapCtl)mapCtl.focus(state.sel)}
+ if(state.tab==="map"){mountMap();setupCarousel();if(mapCtl)mapCtl.focus(state.sel);const dt=$("details.all");if(dt)dt.addEventListener("toggle",()=>{state.allOpen=dt.open})}
  if(state.tab==="photo")bindPick();
  scrollTo(0,keep?y:0);
 }
-function go(tab,extra){if(speaking)speak();Object.assign(state,{tab},extra||{});try{history.replaceState(null,"","#"+tab)}catch(e){}render()}
+const hashOf=()=>state.tab==="read"&&state.art?"read-"+state.art:state.tab;
+function go(tab,extra){if(speaking)speak();Object.assign(state,{tab},extra||{});const h=hashOf();
+ if(location.hash!=="#"+h){try{location.hash=h;return}catch(e){}}render()}
+function fromHash(){const h=(location.hash||"").slice(1);
+ if(h.startsWith("read-")&&READ[h.slice(5)]){state.tab="read";state.art=h.slice(5);return true}
+ if(["home","map","read","photo","info"].includes(h)){state.tab=h;if(h==="read")state.art=null;return true}if(!h){state.tab="home";return true}return false}
+addEventListener("hashchange",()=>{if(speaking)speak();$("#overlay").innerHTML="";lbI=-1;fromHash();render()});
 
 document.addEventListener("click",e=>{
  const b=e.target.closest("[data-chk],[data-tab],[data-sim],[data-day],[data-sel],[data-card],[data-art],[data-go],[data-goto],[data-fs],[data-pf],[data-ph],[data-dl],#fitAll,#cPrev,#cNext,#saveKey,#clearKey,#copyAddr,#tts,#dlAll,#shareAll,#resetV");if(!b)return;
@@ -961,7 +977,7 @@ document.addEventListener("keydown",e=>{
 let lastW=innerWidth;addEventListener("resize",()=>{if(innerWidth!==lastW){lastW=innerWidth;if(state.tab==="map"&&!gReady&&$("#map")){drawSvgMap();if(mapCtl)mapCtl.focus(state.sel)}}});
 
 /* 시작 */
-const h=(location.hash||"").slice(1);if(["home","map","read","photo","info"].includes(h))state.tab=h;
+fromHash();
 if(state.sim&&dayIdx(state.sim)<0)state.sim=null;
 const ti=dayIdx(today());state.day=ti>=0?ti:0;
 render();liveWeather();loadGoogle();initPhotos();syncVisited();
