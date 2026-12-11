@@ -72,7 +72,11 @@ h1,h2,h3{margin:0;line-height:1.2;text-wrap:balance}
 <style>
 /* home */
 .wx{background:linear-gradient(160deg,#10a99d,#0b7f87);color:#fff;border-radius:22px;padding:20px;margin:10px 16px}
-.wx .loc{font-size:15px;opacity:.92;font-weight:600}
+.wx .loc{font-size:15px;opacity:.92;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.wx .rf{flex:none;border:0;border-radius:99px;background:rgba(255,255,255,.2);color:#fff;font-size:13px;font-weight:700;min-height:36px;padding:0 12px;display:inline-flex;align-items:center;gap:5px}
+.wx .rf svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}
+.wx .rf.busy svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .wx .now{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
 .wx .temp{font-size:52px;font-weight:800;line-height:1;letter-spacing:-1px}
 .wx .desc{font-size:17px;font-weight:600;margin-top:4px}
@@ -576,7 +580,9 @@ const icon=(k,light)=>{const y="#ffc83d",cl=light?"rgba(255,255,255,.95)":"var(-
  return`<svg viewBox="0 0 64 64">${cloud}</svg>`};
 let WX={src:"snap",data:SNAP};
 const wxFor=(loc,date)=>{const L=WX.data[loc];if(!L)return null;const d=L.d[date];return{cur:L.cur,day:d?{c:d[0],hi:d[1],lo:d[2],p:d[3]}:null}};
+let wxBusy=false;
 async function liveWeather(){
+ if(wxBusy)return false;wxBusy=true;const rb=document.getElementById("wxRef");if(rb)rb.classList.add("busy");
  const keys=Object.keys(LOCS);
  const url="https://api.open-meteo.com/v1/forecast?latitude="+keys.map(k=>LOCS[k].lat).join(",")+"&longitude="+keys.map(k=>LOCS[k].lng).join(",")+"&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTaipei&forecast_days=7";
  try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),6000);
@@ -584,9 +590,12 @@ async function liveWeather(){
   const out={at:"실시간 · "+new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})};
   keys.forEach((k,i)=>{const x=j[i];const d={};x.daily.time.forEach((t,n)=>d[t]=[x.daily.weather_code[n],x.daily.temperature_2m_max[n],x.daily.temperature_2m_min[n],x.daily.precipitation_probability_max[n]]);
    out[k]={cur:{t:x.current.temperature_2m,c:x.current.weather_code,f:x.current.apparent_temperature,h:x.current.relative_humidity_2m},d}});
-  WX={src:"live",data:out};if(state.tab==="home")render(true);
- }catch(e){}
+  WX={src:"live",data:out,t:Date.now()};wxBusy=false;if(state.tab==="home")render(true);return true;
+ }catch(e){wxBusy=false;const rb=document.getElementById("wxRef");if(rb)rb.classList.remove("busy");return false}
 }
+async function refreshWx(){const ok=await liveWeather();toast(ok?"날씨를 새로 불러왔어요":"지금은 날씨를 불러올 수 없어요. 인터넷 연결을 확인해 주세요")}
+setInterval(()=>{if(!document.hidden)liveWeather()},10*60*1000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&(!WX.t||Date.now()-WX.t>5*60*1000))liveWeather()});
 
 /* ================= 상태 ================= */
 let state={tab:"home",sim:store.get("sim")||null,day:0,sel:0,art:null,pf:"all",fs:+(store.get("fs")||0)};
@@ -612,11 +621,11 @@ function home(){
  const fc=DAYS.map(d=>{const x=wxFor(d.wx,d.d),y=x&&x.day,k=y?WMO(y.c)[1]:"cloud";return`<div class="${d.d===t?"on":""}"><b>${md(d.d)} (${dow(d.d)})</b><small>${LOCS[d.wx].name}</small>${icon(k)}<b>${y?Math.round(y.hi)+"° / "+Math.round(y.lo)+"°":"–"}</b><small>강수 ${y?y.p+"%":"–"}</small></div>`}).join("");
  return sim+`
  <section class="wx" aria-label="오늘 날씨">
-  <div class="loc">${onTrip?day.tag+" · "+esc(LOCS[loc].name)+" 날씨":"여행 전 · 타이베이 날씨"} · ${md(t)} (${dow(t)})</div>
+  <div class="loc"><span>${onTrip?day.tag+" · "+esc(LOCS[loc].name)+" 날씨":"여행 전 · 타이베이 날씨"} · ${md(t)} (${dow(t)})</span><button class="rf ${wxBusy?"busy":""}" id="wxRef" aria-label="날씨 새로고침"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>새로고침</button></div>
   <div class="now"><div><div class="temp">${cur?Math.round(cur.t):dd?Math.round(dd.hi):"–"}°</div><div class="desc">${desc}${cur?"":" (낮 최고)"}</div></div><div class="ico">${icon(ik,1)}</div></div>
   <div class="meta">${dd?`<span>최고 ${Math.round(dd.hi)}° · 최저 ${Math.round(dd.lo)}°</span><span>강수확률 ${dd.p}%</span>`:""}${cur?`<span>체감 ${Math.round(cur.f)}°</span><span>습도 ${cur.h}%</span>`:""}</div>
   <div class="tip">${tip}</div>
-  <div class="src">${WX.src==="live"?"Open-Meteo "+esc(WX.data.at):"Open-Meteo · "+esc(SNAP.at)+" 기준 (실시간 조회가 막힌 화면에서는 저장된 예보를 보여줘요)"}</div>
+  <div class="src">${WX.src==="live"?"Open-Meteo "+esc(WX.data.at)+" 업데이트 · 10분마다 자동 갱신":"Open-Meteo · "+esc(SNAP.at)+" 기준 (실시간 조회가 막힌 화면에서는 저장된 예보를 보여줘요)"}</div>
  </section>
  <section class="card"><div class="sec"><h2>여행 4일 날씨</h2><span class="muted">일자별 여행지 기준</span></div><div class="fc">${fc}</div></section>
  <section class="card">
@@ -989,7 +998,7 @@ function fromHash(){const h=(location.hash||"").slice(1);
 addEventListener("hashchange",()=>{if(speaking)speak();$("#overlay").innerHTML="";lbI=-1;fromHash();render()});
 
 document.addEventListener("click",e=>{
- const b=e.target.closest("[data-chk],[data-tab],[data-sim],[data-day],[data-sel],[data-card],[data-art],[data-go],[data-goto],[data-fs],[data-pf],[data-ph],[data-dl],#fitAll,#cPrev,#cNext,#saveKey,#clearKey,#copyAddr,#tts,#dlAll,#shareAll,#resetV");if(!b)return;
+ const b=e.target.closest("[data-chk],[data-tab],[data-sim],[data-day],[data-sel],[data-card],[data-art],[data-go],[data-goto],[data-fs],[data-pf],[data-ph],[data-dl],#fitAll,#cPrev,#cNext,#saveKey,#clearKey,#copyAddr,#tts,#wxRef,#dlAll,#shareAll,#resetV");if(!b)return;
  if(b.dataset.chk)return toggleV(b.dataset.chk);
  if(b.dataset.tab){const ex=b.dataset.tab==="read"?{art:null}:{};if(b.dataset.tab==="map"&&state.tab!=="map"){const ti=dayIdx(today());if(ti>=0&&ti!==state.day){ex.day=ti;ex.sel=0}}return go(b.dataset.tab,ex)}
  if(b.dataset.sim!==undefined){state.sim=b.dataset.sim||null;store.set("sim",state.sim);return render(true)}
@@ -1003,6 +1012,7 @@ document.addEventListener("click",e=>{
  if(b.dataset.pf!==undefined){state.pf=b.dataset.pf;return renderPhotos()}
  if(b.dataset.ph!==undefined)return openLb(b.dataset.ph);
  if(b.id==="tts")return speak();
+ if(b.id==="wxRef")return refreshWx();
  if(b.dataset.dl!==undefined)return downloadAll(b.dataset.dl);
  if(b.id==="shareAll")return shareAll();
  if(b.id==="fitAll"&&mapCtl)return mapCtl.fit();
