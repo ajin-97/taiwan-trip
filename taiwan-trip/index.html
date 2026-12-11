@@ -684,8 +684,8 @@ function loadGoogle(){
  const key=gKey();if(!key||gReady||window.__gLoading)return;
  window.__gLoading=1;gFailed="";
  window.__gInit=()=>{gReady=true;window.__gLoading=0;if(state.tab==="map")mountMap();if(state.tab==="info")render(true)};
- window.gm_authFailure=()=>{gFailed="key";gReady=false;window.__gLoading=0;toast("구글 지도 키가 거부됐어요. 키 제한(허용 주소)을 확인해 주세요");if(state.tab==="map")mountMap();if(state.tab==="info")render(true)};
- const sc=document.createElement("script");sc.src="https://maps.googleapis.com/maps/api/js?key="+encodeURIComponent(key)+"&callback=__gInit&language=ko&region=TW&v=weekly";sc.async=true;
+ window.gm_authFailure=()=>{gFailed="key";gReady=false;window.__gLoading=0;toast("구글 지도가 키를 거부했어요. 결제 계정 연결·키 값·허용 주소를 확인해 주세요");if(state.tab==="map")mountMap();if(state.tab==="info")render(true)};
+ const sc=document.createElement("script");sc.src="https://maps.googleapis.com/maps/api/js?key="+encodeURIComponent(key)+"&callback=__gInit&loading=async&language=ko&region=TW&v=weekly";sc.async=true;
  sc.onerror=()=>{gFailed="blocked";window.__gLoading=0;if(state.tab==="map")mountMap();if(state.tab==="info")render(true)};
  document.head.appendChild(sc);
  setTimeout(()=>{if(!gReady&&!gFailed){gFailed="blocked";window.__gLoading=0;if(state.tab==="map")mountMap();if(state.tab==="info")render(true)}},9000);
@@ -939,7 +939,7 @@ document.addEventListener("click",e=>{
  if(b.id==="fitAll"&&mapCtl)return mapCtl.fit();
  if(b.id==="cPrev")return mapPick(Math.max(state.sel-1,0),true);
  if(b.id==="cNext")return mapPick(Math.min(state.sel+1,DAYS[state.day].stops.length-1),true);
- if(b.id==="saveKey"){const v=$("#key").value.trim();store.set("gmapsKey",v||null);gReady=false;gFailed="";window.__gLoading=0;toast(v?"저장했어요. 연결을 확인하는 중…":"키를 지웠어요");loadGoogle();return render(true)}
+ if(b.id==="saveKey"){const v=$("#key").value.trim();store.set("gmapsKey",v||null);if(window.google&&google.maps){toast("저장했어요. 새로 불러오는 중…");setTimeout(()=>location.reload(),600);return}gReady=false;gFailed="";window.__gLoading=0;toast(v?"저장했어요. 연결을 확인하는 중…":"키를 지웠어요");loadGoogle();return render(true)}
  if(b.id==="clearKey"){store.set("gmapsKey",null);gFailed="";toast("키를 지웠어요");return render(true)}
  if(b.id==="copyAddr"){navigator.clipboard.writeText("台北新板希爾頓酒店 新北市板橋區縣民大道二段3號").then(()=>toast("주소를 복사했어요"),()=>toast("복사가 지원되지 않아요"))}
  if(b.id==="resetV"){const ids=[...VIS];VIS.clear();saveVisLocal();if(CAP.db&&visSynced)ids.forEach(id=>CAP.db.doc("visited/"+id).delete().catch(()=>{}));toast("체크를 모두 지웠어요");render(true)}
